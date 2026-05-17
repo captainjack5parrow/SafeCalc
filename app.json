@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "VaultCalc",
+    "slug": "VaultCalc",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "VaultCalc uses Face ID to unlock your private vault.",
+        "NSPhotoLibraryUsageDescription": "VaultCalc copies photos you choose into encrypted private storage on this device."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.anonymous.VaultCalc"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-local-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "VaultCalc needs photo access to import images into your private vault."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "38dc2d1d-9d5c-4b01-8ee7-d0334e6922f3"
+      }
+    }
+  }
+}
