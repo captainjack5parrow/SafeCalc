@@ -272,6 +272,8 @@ export async function wipeRealVault(): Promise<number> {
   }
   await ensureVaultDir(mode);
 
-  console.log(`${LOG} Panic wipe: deleted ${count} real vault items`);
+  if (__DEV__) {
+    console.log(`${LOG} Panic wipe: deleted ${count} real vault items`);
+  }
   return count;
 }

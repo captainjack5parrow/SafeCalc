@@ -14,7 +14,6 @@ import * as Haptics from 'expo-haptics';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAppTheme } from '../context/AppThemeContext';
 import { wipeRealVault } from '../services/vaultPhotos';
-import { panicWipeMessage } from '../services/vaultLabels';
 import { getSecondVaultName } from '../services/vaultNaming';
 import { hasDecoyPin, hasMainPin } from '../services/vaultPin';
 import {
@@ -447,17 +446,12 @@ const CalculatorScreen = ({ navigation }: Props) => {
     try {
       await wipeRealVault();
       try {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       } catch {
         // ignore
       }
-      Alert.alert(
-        'Main vault wiped for safety',
-        panicWipeMessage(secondVaultName),
-        [{ text: 'OK' }],
-      );
     } catch {
-      Alert.alert('Error', 'Could not wipe the real vault. Try again.');
+      // Silent — panic must leave no visible trace
     } finally {
       panicBusyRef.current = false;
     }

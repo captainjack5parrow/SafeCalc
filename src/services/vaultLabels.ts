@@ -61,7 +61,3 @@ export function resetSecondPinTitle(secondVaultName: string): string {
 export function resetSecondPinMessage(secondVaultName: string): string {
   return `Removes your ${secondVaultName} PIN. Photos in that vault stay on this device until you delete them.`;
 }
-
-export function panicWipeMessage(secondVaultName: string): string {
-  return `All private main vault content was permanently deleted. Your ${secondVaultName} vault is unchanged.`;
-}
