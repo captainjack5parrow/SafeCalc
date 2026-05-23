@@ -1,10 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -12,7 +12,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Decimal from 'decimal.js';
 import * as Haptics from 'expo-haptics';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { tryBiometricUnlock } from '../services/vaultBiometrics';
+import { useAppTheme } from '../context/AppThemeContext';
+import { wipeRealVault } from '../services/vaultPhotos';
+import { panicWipeMessage } from '../services/vaultLabels';
+import { getSecondVaultName } from '../services/vaultNaming';
+import { hasDecoyPin, hasMainPin } from '../services/vaultPin';
+import {
+  attemptMainVaultUnlock,
+  navigateAfterVaultUnlock,
+  navigateToPinEntry,
+} from '../services/vaultUnlock';
 import { RootStackParamList } from '../navigation/types';
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
@@ -143,8 +152,7 @@ const inputCharCount = (display: string): number => display.replace(/,/g, '').re
 type Props = NativeStackScreenProps<RootStackParamList, 'Calculator'>;
 
 const CalculatorScreen = ({ navigation }: Props) => {
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const { isDark: isDarkMode, preference, cycleTheme } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const palette = isDarkMode ? IOS.dark : IOS.light;
@@ -167,6 +175,27 @@ const CalculatorScreen = ({ navigation }: Props) => {
           paddingHorizontal: layout.hPad,
           paddingBottom: Math.max(insets.bottom, 12),
           paddingTop: insets.top + 8,
+        },
+        headerRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 4,
+          minHeight: 28,
+        },
+        headerSpacer: {
+          flex: 1,
+        },
+        themeToggle: {
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          borderRadius: 999,
+          backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+        },
+        themeToggleLabel: {
+          fontSize: 13,
+          fontWeight: '600',
+          color: isDarkMode ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)',
         },
         displayWrap: {
           alignItems: 'flex-end',
@@ -223,12 +252,23 @@ const CalculatorScreen = ({ navigation }: Props) => {
   /** True after tapping an operator or = — next digit replaces the entry (iOS “fresh entry”) */
   const [freshEntry, setFreshEntry] = useState(false);
   const [display, setDisplay] = useState('0');
+  const [secondVaultName, setSecondVaultName] = useState('Archive');
+
+  useEffect(() => {
+    void getSecondVaultName().then(setSecondVaultName);
+  }, []);
 
   /** For repeated = (iOS: 5+5=10, = → 15) */
   const [repeatRight, setRepeatRight] = useState<Decimal | null>(null);
   const [repeatOperator, setRepeatOperator] = useState<Operator>(null);
 
   const equalsLongPressFiredRef = useRef(false);
+  const acLongPressFiredRef = useRef(false);
+  const panicTapTimesRef = useRef<number[]>([]);
+  const panicBusyRef = useRef(false);
+
+  const PANIC_TAP_COUNT = 5;
+  const PANIC_WINDOW_MS = 2000;
 
   const triggerHaptic = async (kind: CalcButton['kind']) => {
     try {
@@ -398,13 +438,57 @@ const CalculatorScreen = ({ navigation }: Props) => {
     setDisplay(formatDisplay(currentValue.negated()));
   };
 
+  const triggerPanicWipe = async () => {
+    if (panicBusyRef.current) {
+      return;
+    }
+    panicBusyRef.current = true;
+    panicTapTimesRef.current = [];
+    try {
+      await wipeRealVault();
+      try {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } catch {
+        // ignore
+      }
+      Alert.alert(
+        'Main vault wiped for safety',
+        panicWipeMessage(secondVaultName),
+        [{ text: 'OK' }],
+      );
+    } catch {
+      Alert.alert('Error', 'Could not wipe the real vault. Try again.');
+    } finally {
+      panicBusyRef.current = false;
+    }
+  };
+
+  const recordEqualsTapForPanic = (): boolean => {
+    const now = Date.now();
+    panicTapTimesRef.current = panicTapTimesRef.current.filter((t) => now - t < PANIC_WINDOW_MS);
+    panicTapTimesRef.current.push(now);
+    if (panicTapTimesRef.current.length >= PANIC_TAP_COUNT) {
+      panicTapTimesRef.current = [];
+      void triggerPanicWipe();
+      return true;
+    }
+    return false;
+  };
+
   const handleEqualsLongPress = () => {
     equalsLongPressFiredRef.current = true;
-    console.log('Vault unlock triggered');
     void (async () => {
-      const gate = await tryBiometricUnlock();
+      let result: Awaited<ReturnType<typeof attemptMainVaultUnlock>> = { kind: 'need_pin' };
       try {
-        if (gate.kind === 'unlocked') {
+        result = await attemptMainVaultUnlock();
+      } catch {
+        result = { kind: 'need_pin' };
+      }
+
+      await navigateAfterVaultUnlock(navigation, result);
+
+      try {
+        if (result.kind === 'unlocked') {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         } else {
           await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -412,13 +496,33 @@ const CalculatorScreen = ({ navigation }: Props) => {
       } catch {
         // ignore
       }
-      if (gate.kind === 'unlocked') {
-        navigation.replace('VaultUnlocked');
-        return;
-      }
-      navigation.navigate('PinEntry');
     })();
   };
+
+  const handleAcLongPress = () => {
+    acLongPressFiredRef.current = true;
+    void (async () => {
+      const hasMain = await hasMainPin();
+      if (!hasMain) {
+        Alert.alert('Setup required', 'Create your main PIN first.');
+        return;
+      }
+      const hasDecoy = await hasDecoyPin();
+      if (!hasDecoy) {
+        navigation.navigate('PinSetup', { setupKind: 'second' });
+        return;
+      }
+      navigateToPinEntry(navigation, 'decoy');
+      try {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      } catch {
+        // ignore
+      }
+    })();
+  };
+
+  const themeToggleLabel =
+    preference === 'system' ? 'Auto' : preference === 'dark' ? 'Dark' : 'Light';
 
   const acLabel =
     display === '0' && accumulator === null && pendingOperator === null ? 'AC' : 'C';
@@ -427,6 +531,9 @@ const CalculatorScreen = ({ navigation }: Props) => {
     if (button.kind === 'equals') {
       if (equalsLongPressFiredRef.current) {
         equalsLongPressFiredRef.current = false;
+        return;
+      }
+      if (recordEqualsTapForPanic()) {
         return;
       }
       await triggerHaptic('equals');
@@ -443,6 +550,10 @@ const CalculatorScreen = ({ navigation }: Props) => {
 
     if (button.kind === 'utility') {
       if (button.label === 'AC') {
+        if (acLongPressFiredRef.current) {
+          acLongPressFiredRef.current = false;
+          return;
+        }
         if (acLabel === 'C') {
           clearEntry();
         } else {
@@ -475,6 +586,18 @@ const CalculatorScreen = ({ navigation }: Props) => {
 
   return (
     <View style={styles.container}>
+      <View style={styles.headerRow}>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          onPress={cycleTheme}
+          hitSlop={10}
+          style={({ pressed }) => [styles.themeToggle, pressed && styles.buttonPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Theme: ${themeToggleLabel}. Tap to change.`}
+        >
+          <Text style={styles.themeToggleLabel}>{themeToggleLabel}</Text>
+        </Pressable>
+      </View>
       <View style={styles.displayWrap}>
         <Text
           numberOfLines={1}
@@ -508,7 +631,13 @@ const CalculatorScreen = ({ navigation }: Props) => {
                   onPress={() => {
                     void handlePress(button);
                   }}
-                  onLongPress={button.label === '=' ? handleEqualsLongPress : undefined}
+                  onLongPress={
+                    button.label === '='
+                      ? handleEqualsLongPress
+                      : button.label === 'AC'
+                        ? handleAcLongPress
+                        : undefined
+                  }
                   delayLongPress={800}
                   style={({ pressed }) => [sizeStyle, pressed ? styles.buttonPressed : null]}
                 >

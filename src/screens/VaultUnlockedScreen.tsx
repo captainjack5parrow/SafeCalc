@@ -1,19 +1,30 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { useAppTheme } from '../context/AppThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
+import { vaultUnlockedTitle, vaultUnlockedSubtitle } from '../services/vaultLabels';
+import { getSecondVaultName } from '../services/vaultNaming';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VaultUnlocked'>;
 
-const VaultUnlockedScreen = ({ navigation }: Props) => {
-  const isDark = useColorScheme() === 'dark';
+const VaultUnlockedScreen = ({ navigation, route }: Props) => {
+  const vaultMode = route.params?.vaultMode ?? 'real';
+  const isDecoy = vaultMode === 'decoy';
+  const [secondVaultName, setSecondVaultName] = useState('Archive');
+  const { isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.88)).current;
   const ring = useRef(new Animated.Value(0)).current;
 
   const bg = isDark ? '#050506' : '#f2f2f7';
+  const accent = isDecoy ? '#5ac8fa' : '#ff9500';
+
+  useEffect(() => {
+    void getSecondVaultName().then(setSecondVaultName);
+  }, []);
 
   useEffect(() => {
     Animated.parallel([
@@ -38,10 +49,10 @@ const VaultUnlockedScreen = ({ navigation }: Props) => {
     ]).start();
 
     const t = setTimeout(() => {
-      navigation.replace('Vault');
+      navigation.replace('Vault', { vaultMode });
     }, 1650);
     return () => clearTimeout(t);
-  }, [navigation, opacity, scale, ring]);
+  }, [navigation, opacity, scale, ring, vaultMode]);
 
   const ringScale = ring.interpolate({
     inputRange: [0, 1],
@@ -60,7 +71,7 @@ const VaultUnlockedScreen = ({ navigation }: Props) => {
           {
             opacity: ringOpacity,
             transform: [{ scale: ringScale }],
-            borderColor: isDark ? 'rgba(255,149,0,0.35)' : 'rgba(255,149,0,0.45)',
+            borderColor: isDecoy ? 'rgba(90,200,250,0.4)' : 'rgba(255,149,0,0.35)',
           },
         ]}
       />
@@ -68,14 +79,22 @@ const VaultUnlockedScreen = ({ navigation }: Props) => {
         <View
           style={[
             styles.checkCircle,
-            { backgroundColor: isDark ? 'rgba(255,149,0,0.15)' : 'rgba(255,149,0,0.2)' },
+            {
+              backgroundColor: isDecoy
+                ? 'rgba(90,200,250,0.15)'
+                : isDark
+                  ? 'rgba(255,149,0,0.15)'
+                  : 'rgba(255,149,0,0.2)',
+            },
           ]}
         >
-          <Text style={styles.checkMark}>✓</Text>
+          <Text style={[styles.checkMark, { color: accent }]}>✓</Text>
         </View>
-        <Text style={[styles.title, { color: isDark ? '#fff' : '#111' }]}>Vault Unlocked</Text>
+        <Text style={[styles.title, { color: isDark ? '#fff' : '#111' }]}>
+          {vaultUnlockedTitle(vaultMode, secondVaultName)}
+        </Text>
         <Text style={[styles.sub, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)' }]}>
-          Your content is ready.
+          {vaultUnlockedSubtitle(vaultMode)}
         </Text>
       </Animated.View>
     </View>
@@ -109,7 +128,6 @@ const styles = StyleSheet.create({
   },
   checkMark: {
     fontSize: 40,
-    color: '#ff9500',
     fontWeight: '700',
   },
   title: {

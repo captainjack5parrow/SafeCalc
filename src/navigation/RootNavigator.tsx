@@ -1,21 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, useColorScheme, View } from 'react-native';
-import { NavigationContainer, DarkTheme, DefaultTheme, Theme } from '@react-navigation/native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { useAppTheme } from '../context/AppThemeContext';
+import { useVaultPinGate } from '../context/VaultPinGateContext';
+import {
+  NavigationContainer,
+  DarkTheme,
+  DefaultTheme,
+  Theme,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import CalculatorScreen from '../screens/CalculatorScreen';
 import PinEntryScreen from '../screens/PinEntryScreen';
+import PinChangeScreen from '../screens/PinChangeScreen';
 import PinSetupScreen from '../screens/PinSetupScreen';
+import SecondVaultNameScreen from '../screens/SecondVaultNameScreen';
 import VaultScreen from '../screens/VaultScreen';
 import VaultUnlockedScreen from '../screens/VaultUnlockedScreen';
-import { hasVaultPin } from '../services/vaultPin';
+import { APP_LOG_PREFIX } from '../constants/app';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-const RootNavigator = () => {
-  const isDarkMode = useColorScheme() === 'dark';
-  const [ready, setReady] = useState(false);
-  const [initialRoute, setInitialRoute] = useState<keyof RootStackParamList>('Calculator');
+type Props = {
+  onAppReady?: () => void;
+};
+
+const RootNavigator = ({ onAppReady }: Props) => {
+  const { isDark: isDarkMode } = useAppTheme();
+  const { requiresSetup, pinCheckDone } = useVaultPinGate();
+  const prevRequiresSetup = useRef<boolean | null>(null);
+  const [navReady, setNavReady] = useState(false);
 
   const baseTheme = isDarkMode ? DarkTheme : DefaultTheme;
   const theme: Theme = {
@@ -29,25 +45,28 @@ const RootNavigator = () => {
   };
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const has = await hasVaultPin();
-        if (!cancelled) {
-          setInitialRoute(has ? 'Calculator' : 'PinSetup');
-        }
-      } finally {
-        if (!cancelled) {
-          setReady(true);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (!pinCheckDone || !navReady || !navigationRef.isReady()) {
+      return;
+    }
 
-  if (!ready) {
+    if (requiresSetup && prevRequiresSetup.current !== true) {
+      console.log(`${APP_LOG_PREFIX} Navigator reset → PinSetup`);
+      navigationRef.reset({
+        index: 0,
+        routes: [{ name: 'PinSetup', params: { setupKind: 'main' } }],
+      });
+    }
+
+    prevRequiresSetup.current = requiresSetup;
+  }, [requiresSetup, pinCheckDone, navReady]);
+
+  useEffect(() => {
+    if (pinCheckDone && navReady) {
+      onAppReady?.();
+    }
+  }, [pinCheckDone, navReady, onAppReady]);
+
+  if (!pinCheckDone) {
     return (
       <View
         style={{
@@ -63,20 +82,34 @@ const RootNavigator = () => {
   }
 
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer ref={navigationRef} theme={theme} onReady={() => setNavReady(true)}>
       <Stack.Navigator
-        initialRouteName={initialRoute}
+        initialRouteName={requiresSetup ? 'PinSetup' : 'Calculator'}
         screenOptions={{
           headerShown: false,
           animation: 'fade_from_bottom',
         }}
       >
-        <Stack.Screen name="PinSetup" component={PinSetupScreen} />
+        <Stack.Screen
+          name="PinSetup"
+          component={PinSetupScreen}
+          options={{ gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="SecondVaultName"
+          component={SecondVaultNameScreen}
+          options={{ gestureEnabled: false }}
+        />
         <Stack.Screen name="Calculator" component={CalculatorScreen} />
+        <Stack.Screen name="PinChange" component={PinChangeScreen} />
         <Stack.Screen
           name="PinEntry"
           component={PinEntryScreen}
-          options={{ animation: 'slide_from_bottom' }}
+          options={{
+            presentation: 'fullScreenModal',
+            animation: 'slide_from_bottom',
+            gestureEnabled: true,
+          }}
         />
         <Stack.Screen
           name="VaultUnlocked"

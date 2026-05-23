@@ -1,30 +1,53 @@
-import React, { useCallback, useRef, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  useColorScheme,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import PinKeypad from '../components/PinKeypad';
+import { useAppTheme } from '../context/AppThemeContext';
 import type { RootStackParamList } from '../navigation/types';
-import { verifyVaultPin } from '../services/vaultPin';
+import {
+  dismissBiometricSession,
+  logBiometricForceAppPin,
+  VAULT_APP_PIN_TITLE,
+} from '../services/vaultBiometrics';
+import {
+  enterPinTitle,
+  enterPinSubtitle,
+  wrongPinMessage,
+} from '../services/vaultLabels';
+import { getSecondVaultName } from '../services/vaultNaming';
+import { verifyDecoyPin, verifyMainPin } from '../services/vaultPin';
 
+import { APP_LOG_PREFIX, APP_NAME } from '../constants/app';
+
+const LOG = APP_LOG_PREFIX;
 const PIN_LEN = 6;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PinEntry'>;
 
-const PinEntryScreen = ({ navigation }: Props) => {
-  const isDark = useColorScheme() === 'dark';
+const PinEntryScreen = ({ navigation, route }: Props) => {
+  const pinMode = route.params?.pinMode ?? 'main';
+  const isDecoy = pinMode === 'decoy';
+  const { isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [secondVaultName, setSecondVaultName] = useState('Archive');
   const shake = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    void getSecondVaultName().then(setSecondVaultName);
+  }, []);
+
+  useEffect(() => {
+    void dismissBiometricSession();
+    if (route.params?.fromBiometricFallback) {
+      logBiometricForceAppPin('pin_entry_opened');
+    }
+    console.log(`${LOG} PinEntry (${pinMode}) — app PIN only`);
+  }, [pinMode, route.params?.fromBiometricFallback]);
 
   const bg = isDark ? '#050506' : '#f2f2f7';
   const titleColor = isDark ? '#fff' : '#111';
@@ -42,23 +65,32 @@ const PinEntryScreen = ({ navigation }: Props) => {
 
   const tryPin = async (pin: string) => {
     setBusy(true);
-    const ok = await verifyVaultPin(pin);
+    let ok = false;
+    if (isDecoy) {
+      ok = await verifyDecoyPin(pin);
+    } else {
+      ok = await verifyMainPin(pin);
+    }
     setBusy(false);
+
     if (ok) {
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {
         // ignore
       }
-      navigation.replace('VaultUnlocked');
+      const vaultMode = isDecoy ? 'decoy' : 'real';
+      console.log(`${LOG} PIN verified → ${vaultMode} vault`);
+      navigation.replace('VaultUnlocked', { vaultMode });
       return;
     }
+
     try {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } catch {
       // ignore
     }
-    setError('Wrong PIN');
+    setError(wrongPinMessage(isDecoy ? 'decoy' : 'real', secondVaultName));
     runShake();
     setDigits('');
   };
@@ -85,19 +117,27 @@ const PinEntryScreen = ({ navigation }: Props) => {
 
   const dots = Array.from({ length: PIN_LEN }, (_, i) => i < digits.length);
 
+  const title = isDecoy
+    ? enterPinTitle('decoy', secondVaultName)
+    : VAULT_APP_PIN_TITLE;
+
   return (
     <View style={[styles.container, { backgroundColor: bg, paddingTop: insets.top + 12 }]}>
-      <Pressable
-        hitSlop={12}
-        onPress={() => navigation.goBack()}
-        style={styles.backHit}
-      >
-        <Text style={[styles.back, { color: '#ff9500' }]}>Cancel</Text>
+      <Pressable hitSlop={12} onPress={() => navigation.goBack()} style={styles.backHit}>
+        <Text style={[styles.back, { color: isDecoy ? '#5ac8fa' : '#ff9500' }]}>Cancel</Text>
       </Pressable>
 
-      <Text style={[styles.title, { color: titleColor }]}>Enter PIN</Text>
+      {isDecoy ? (
+        <View style={[styles.secondBadge, { backgroundColor: 'rgba(90,200,250,0.15)' }]}>
+          <Text style={styles.secondBadgeText}>{secondVaultName}</Text>
+        </View>
+      ) : null}
+
+      <Text style={[styles.title, { color: titleColor }]}>{title}</Text>
       <Text style={[styles.subtitle, { color: subColor }]}>
-        Unlock your private vault with your 6-digit PIN.
+        {isDecoy
+          ? enterPinSubtitle('decoy', secondVaultName)
+          : `Your 6-digit ${APP_NAME} PIN. Not your iPhone passcode.`}
       </Text>
 
       <Animated.View style={[styles.dotsRow, { transform: [{ translateX: shake }] }]}>
@@ -108,7 +148,9 @@ const PinEntryScreen = ({ navigation }: Props) => {
               styles.dot,
               {
                 backgroundColor: filled
-                  ? '#ff9500'
+                  ? isDecoy
+                    ? '#5ac8fa'
+                    : '#ff9500'
                   : isDark
                     ? 'rgba(255,255,255,0.2)'
                     : 'rgba(0,0,0,0.12)',
@@ -136,12 +178,24 @@ const styles = StyleSheet.create({
   },
   backHit: {
     alignSelf: 'flex-start',
-    marginBottom: 20,
+    marginBottom: 12,
     paddingVertical: 4,
   },
   back: {
     fontSize: 17,
     fontWeight: '600',
+  },
+  secondBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginBottom: 12,
+  },
+  secondBadgeText: {
+    color: '#5ac8fa',
+    fontSize: 13,
+    fontWeight: '700',
   },
   title: {
     fontSize: 28,

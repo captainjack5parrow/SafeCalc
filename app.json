@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "VaultCalc",
-    "slug": "VaultCalc",
+    "name": "SafeCalc",
+    "slug": "safecalc",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,28 +10,45 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#050506"
     },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSFaceIDUsageDescription": "VaultCalc uses Face ID to unlock your private vault.",
-        "NSPhotoLibraryUsageDescription": "VaultCalc copies photos you choose into encrypted private storage on this device."
-      }
+        "NSFaceIDUsageDescription": "SafeCalc uses Face ID to unlock your private vault with biometrics only. Your device passcode is never used — use your SafeCalc PIN instead.",
+        "NSPhotoLibraryUsageDescription": "SafeCalc copies photos you choose into encrypted private storage on this device.",
+        "NSPhotoLibraryAddUsageDescription": "SafeCalc saves exported vault photos and videos to your Camera Roll when you choose to export.",
+        "NSCameraUsageDescription": "SafeCalc uses the camera to capture photos and videos directly into your private vault — they are never saved to the Camera Roll.",
+        "NSMicrophoneUsageDescription": "SafeCalc uses the microphone when you record videos for your private vault.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "bundleIdentifier": "com.independenceft.safecalc"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#050506"
+      },
+      "splash": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#050506"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO"
       ],
-      "package": "com.anonymous.VaultCalc"
+      "package": "com.safecalc.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -40,15 +57,46 @@
       "expo-secure-store",
       "expo-local-authentication",
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#050506",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "dark": {
+            "backgroundColor": "#050506",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "photosPermission": "VaultCalc needs photo access to import images into your private vault."
+          "photosPermission": "SafeCalc needs photo access to import images into your private vault."
         }
-      ]
+      ],
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SafeCalc uses the camera to capture photos and videos directly into your private vault.",
+          "microphonePermission": "SafeCalc uses the microphone when you record videos for your private vault.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "SafeCalc needs access to save exported vault media to your Photos library.",
+          "savePhotosPermission": "SafeCalc saves exported vault photos and videos to your Camera Roll.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "eas": {
-        "projectId": "38dc2d1d-9d5c-4b01-8ee7-d0334e6922f3"
+        "projectId": "b5799856-02e7-4add-86bb-6fcc9c16331f"
       }
     }
   }
