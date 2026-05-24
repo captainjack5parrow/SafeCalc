@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "SafeCalc",
+    "name": "CalcDaily",
     "slug": "safecalc",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -15,11 +15,11 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSFaceIDUsageDescription": "SafeCalc uses Face ID to unlock your private vault with biometrics only. Your device passcode is never used — use your SafeCalc PIN instead.",
-        "NSPhotoLibraryUsageDescription": "SafeCalc copies photos you choose into encrypted private storage on this device.",
-        "NSPhotoLibraryAddUsageDescription": "SafeCalc saves exported vault photos and videos to your Camera Roll when you choose to export.",
-        "NSCameraUsageDescription": "SafeCalc uses the camera to capture photos and videos directly into your private vault — they are never saved to the Camera Roll.",
-        "NSMicrophoneUsageDescription": "SafeCalc uses the microphone when you record videos for your private vault.",
+        "NSFaceIDUsageDescription": "CalcDaily uses Face ID to unlock your private vault with biometrics only. Your device passcode is never used — use your CalcDaily PIN instead.",
+        "NSPhotoLibraryUsageDescription": "CalcDaily copies photos you choose into encrypted private storage on this device.",
+        "NSPhotoLibraryAddUsageDescription": "CalcDaily saves exported vault photos and videos to your Camera Roll when you choose to export.",
+        "NSCameraUsageDescription": "CalcDaily uses the camera to capture photos and videos directly into your private vault — they are never saved to the Camera Roll.",
+        "NSMicrophoneUsageDescription": "CalcDaily uses the microphone when you record videos for your private vault.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.independenceft.safecalc"
@@ -72,23 +72,23 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "SafeCalc needs photo access to import images into your private vault."
+          "photosPermission": "CalcDaily needs photo access to import images into your private vault."
         }
       ],
       "expo-video",
       [
         "expo-camera",
         {
-          "cameraPermission": "SafeCalc uses the camera to capture photos and videos directly into your private vault.",
-          "microphonePermission": "SafeCalc uses the microphone when you record videos for your private vault.",
+          "cameraPermission": "CalcDaily uses the camera to capture photos and videos directly into your private vault.",
+          "microphonePermission": "CalcDaily uses the microphone when you record videos for your private vault.",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "SafeCalc needs access to save exported vault media to your Photos library.",
-          "savePhotosPermission": "SafeCalc saves exported vault photos and videos to your Camera Roll.",
+          "photosPermission": "CalcDaily needs access to save exported vault media to your Photos library.",
+          "savePhotosPermission": "CalcDaily saves exported vault photos and videos to your Camera Roll.",
           "isAccessMediaLocationEnabled": false
         }
       ],
